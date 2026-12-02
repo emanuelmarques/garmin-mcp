@@ -62,7 +62,7 @@ The MCP endpoint is `https://<your-project>.vercel.app/mcp`. The first time you 
 
 ## Workouts (experimental, unofficial API)
 
-The Personal API is read-only. Workouts go through the API used by the Garmin mobile app, as implemented by [python-garminconnect](https://github.com/cyberjunky/python-garminconnect). Garmin does not support this, it can stop working at any time, and the stored token gives **full access to your account**. Tools: `list_workouts`, `create_workout` (run and ride), `find_exercises` and `create_strength_workout` (with supersets and circuits; not yet tried against a real account), `schedule_workout`, `send_to_watch`, `delete_workout`. The other five have been tried against a real account from Vercel. With these variables set, anyone who can log in to the server (including sessions authorized earlier) can create and delete workouts.
+The Personal API is read-only. Workouts go through the API used by the Garmin mobile app, as implemented by [python-garminconnect](https://github.com/cyberjunky/python-garminconnect). Garmin does not support this, it can stop working at any time, and the stored token gives **full access to your account**. Tools: `list_workouts`, `create_workout` (run and ride), `find_exercises` and `create_strength_workout` (with supersets and circuits), `schedule_workout`, `send_to_watch`, `delete_workout`. They have been used against a real account from Vercel. With these variables set, anyone who can log in to the server (including sessions authorized earlier) can create and delete workouts.
 
 ### Setup
 
