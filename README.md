@@ -1,6 +1,6 @@
 # Garmin MCP
 
-A remote MCP server (hosted on Vercel) that gives Claude and ChatGPT **read-only** access to your Garmin Connect data, focused on history (trends in sleep, HRV, steps, weight, activities…). It uses the [Garmin Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api). Personal use only: a single user.
+A remote MCP server (hosted on Vercel) that gives Claude and ChatGPT access to your Garmin Connect data, focused on history (trends in sleep, HRV, steps, weight, activities…). It is **read-only** unless you also set up the experimental [workout tools](#workouts-experimental-unofficial-api). It uses the [Garmin Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api). Personal use only: a single user.
 
 Design: [docs/superpowers/specs/2026-11-15-garmin-mcp-design.md](docs/superpowers/specs/2026-11-15-garmin-mcp-design.md) (written in Portuguese)
 
@@ -58,14 +58,14 @@ The MCP endpoint is `https://<your-project>.vercel.app/mcp`. The first time you 
 
 ## Tools
 
-`get_health_series`, `get_activities_summary`, `list_activities`, `get_activity`, `get_daily_summary`, `get_profile` (all read-only).
+`get_health_series`, `get_activities_summary`, `list_activities`, `get_activity`, `get_daily_summary`, `get_profile` (all read-only). The optional workout tools are described below.
 
 ## Workouts (experimental, unofficial API)
 
-The Personal API is read-only. Workouts go through the API used by the Garmin mobile app, as implemented by [python-garminconnect](https://github.com/cyberjunky/python-garminconnect). Garmin does not support this, it can stop working at any time, and the stored token gives **full access to your account**. Tools: `list_workouts`, `create_workout` (run and ride), `schedule_workout`, `send_to_watch`, `delete_workout`. Token refresh and listing have been verified from Vercel; the four write tools have not yet been tried against Garmin from there. With these variables set, anyone who can log in to the server (including sessions authorized earlier) can create and delete workouts.
+The Personal API is read-only. Workouts go through the API used by the Garmin mobile app, as implemented by [python-garminconnect](https://github.com/cyberjunky/python-garminconnect). Garmin does not support this, it can stop working at any time, and the stored token gives **full access to your account**. Tools: `list_workouts`, `create_workout` (run and ride), `schedule_workout`, `send_to_watch`, `delete_workout`. All five have been tried against a real account from Vercel. With these variables set, anyone who can log in to the server (including sessions authorized earlier) can create and delete workouts.
 
 1. Log in once on your computer (this script also creates, schedules and sends a test workout): `pip install "garminconnect[workout]"`, then `python scripts/garmin_workout.py YYYY-MM-DD`.
-2. Add a Redis store with a REST API (Upstash, from the Vercel Marketplace) to the project, and a `GARMIN_TOKEN_KEY` variable (32+ random characters).
+2. Add a Redis store with a REST API (Upstash, from the Vercel Marketplace) to the project, and a `GARMIN_TOKEN_KEY` variable (32+ random characters). Environments that share the store share the Garmin token, so give them the same `GARMIN_TOKEN_KEY`.
 3. Put `KV_REST_API_URL`, `KV_REST_API_TOKEN` and `GARMIN_TOKEN_KEY` in `.env.preview.local` and run `npx tsx --env-file=.env.preview.local scripts/seed-tokens.ts`.
 4. Deploy and call `list_workouts`.
 
