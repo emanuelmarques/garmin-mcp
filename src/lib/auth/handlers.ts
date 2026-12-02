@@ -3,7 +3,7 @@ import { isRegisteredRedirect, safeEqual, verifyPkce } from "./oauth";
 import type { Store } from "./store";
 import { signJwt, verifyJwt } from "./tokens";
 
-export type AuthConfig = { signingSecret: string; accessKey: string; allowedRedirectHosts?: string[] };
+export type AuthConfig = { signingSecret: string; accessKey: string; allowedRedirectHosts?: string[]; canWriteWorkouts?: boolean };
 
 const CODE_TTL = 300;
 const ACCESS_TTL = 3600;
@@ -115,12 +115,12 @@ async function parseAuthRequest(get: (k: string) => string | null, cfg: AuthConf
   return { clientId, redirectUri, state: get("state") ?? "", challenge, clientName: String(client.name ?? "MCP client") };
 }
 
-function loginForm(p: AuthParams, error?: string, status = 200) {
+function loginForm(p: AuthParams, cfg: AuthConfig, error?: string, status = 200) {
   const hidden = (n: string, v: string) => `<input type="hidden" name="${n}" value="${esc(v)}">`;
   return html(
     `<style>body{font-family:system-ui;max-width:24rem;margin:4rem auto;padding:0 1rem}input,button{font:inherit;padding:.5rem;width:100%;box-sizing:border-box;margin:.25rem 0}</style>
 <h1>Garmin MCP</h1>
-<p><strong>${esc(p.clientName)}</strong> wants to read your Garmin data.</p>
+<p><strong>${esc(p.clientName)}</strong> wants to read your Garmin data${cfg.canWriteWorkouts ? " and to create, schedule and delete workouts" : ""}.</p>
 <p>After you authorize, this will send you back to <strong>${esc(new URL(p.redirectUri).hostname)}</strong>. If you do not recognize that site, close this page.</p>
 ${error ? `<p role="alert" style="color:#b00">${esc(error)}</p>` : ""}
 <form method="post">
@@ -135,7 +135,7 @@ ${hidden("client_id", p.clientId)}${hidden("redirect_uri", p.redirectUri)}${hidd
 export async function authorizeGet(req: Request, cfg: AuthConfig): Promise<Response> {
   const q = new URL(req.url).searchParams;
   const p = await parseAuthRequest((k) => q.get(k), cfg);
-  return p instanceof Response ? p : loginForm(p);
+  return p instanceof Response ? p : loginForm(p, cfg);
 }
 
 export async function authorizePost(req: Request, cfg: AuthConfig, store: Store): Promise<Response> {
@@ -144,10 +144,10 @@ export async function authorizePost(req: Request, cfg: AuthConfig, store: Store)
   if (p instanceof Response) return p;
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
   if (!(await store.hit(`login:${ip}`, LOGIN_WINDOW, LOGIN_MAX))) {
-    return loginForm(p, "Too many attempts. Try again later.", 429);
+    return loginForm(p, cfg, "Too many attempts. Try again later.", 429);
   }
   if (!safeEqual(form.get("access_key") ?? "", cfg.accessKey)) {
-    return loginForm(p, "Wrong access key.", 401);
+    return loginForm(p, cfg, "Wrong access key.", 401);
   }
   const code = await signJwt(
     cfg.signingSecret,

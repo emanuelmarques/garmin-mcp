@@ -1,4 +1,5 @@
 import { loadConfig } from "./config";
+import { loadConnectConfig } from "./garmin/connect";
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -18,5 +19,5 @@ export const originOf = (req: Request) => new URL(req.url).origin;
 
 export const authConfig = () => {
   const c = loadConfig();
-  return { signingSecret: c.signingSecret, accessKey: c.accessKey, allowedRedirectHosts: c.allowedRedirectHosts };
+  return { signingSecret: c.signingSecret, accessKey: c.accessKey, allowedRedirectHosts: c.allowedRedirectHosts, canWriteWorkouts: !!loadConnectConfig() };
 };

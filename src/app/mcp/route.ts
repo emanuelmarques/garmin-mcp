@@ -9,7 +9,14 @@ import { runActivitiesList, runActivitiesSummary } from "@/lib/tools/activities"
 import { asToolResult, todayUtc, type ToolCtx } from "@/lib/tools/common";
 import { runActivityDetail, runDailySummary, runProfile } from "@/lib/tools/details";
 import { runHealthSeries } from "@/lib/tools/healthSeries";
-import { runWorkoutsList } from "@/lib/tools/workouts";
+import {
+  runWorkoutCreate,
+  runWorkoutDelete,
+  runWorkoutSchedule,
+  runWorkoutSend,
+  runWorkoutsList,
+  workoutShape,
+} from "@/lib/tools/workouts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -106,6 +113,52 @@ const handler = createMcpHandler(
           annotations: readOnly,
         },
         async (args) => asToolResult(() => runWorkoutsList(workouts, args)),
+      );
+
+      const writes = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
+      const workoutId = z.number().int().positive();
+
+      server.registerTool(
+        "create_workout",
+        {
+          description:
+            "Create a structured run or ride workout in the user's Garmin Connect library. It does not schedule it or send it to the watch. " +
+            "Each step needs durationSec or distanceMeters and at most one target: hrZone (1-5), hrBpm [low, high], or for runs paceSecPerKm [fast, slow]. " +
+            "Each call creates a new copy.",
+          inputSchema: z.object(workoutShape),
+          annotations: writes,
+        },
+        async (args) => asToolResult(() => runWorkoutCreate(workouts, args)),
+      );
+
+      server.registerTool(
+        "schedule_workout",
+        {
+          description: "Put an existing workout on a date (YYYY-MM-DD) in the user's Garmin calendar.",
+          inputSchema: z.object({ workoutId, date }),
+          annotations: writes,
+        },
+        async (args) => asToolResult(() => runWorkoutSchedule(workouts, args)),
+      );
+
+      server.registerTool(
+        "send_to_watch",
+        {
+          description: "Queue an existing workout for delivery to the user's last used Garmin device. It arrives at the next sync.",
+          inputSchema: z.object({ workoutId }),
+          annotations: writes,
+        },
+        async (args) => asToolResult(() => runWorkoutSend(workouts, args)),
+      );
+
+      server.registerTool(
+        "delete_workout",
+        {
+          description: "Permanently delete a workout from the user's Garmin library. Confirm with the user first, naming the workout.",
+          inputSchema: z.object({ workoutId }),
+          annotations: { ...writes, destructiveHint: true },
+        },
+        async (args) => asToolResult(() => runWorkoutDelete(workouts, args)),
       );
     }
   },

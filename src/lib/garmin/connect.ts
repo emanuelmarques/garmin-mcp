@@ -105,7 +105,12 @@ function claims(jwt: string): { exp?: unknown; client_id?: unknown } {
   }
 }
 
-export type ConnectClient = { get<T>(path: string, query?: Record<string, string>): Promise<T> };
+export type ConnectClient = {
+  get<T>(path: string, query?: Record<string, string>): Promise<T>;
+  /** null when Garmin answers with an empty body. */
+  post<T>(path: string, body: unknown): Promise<T>;
+  del(path: string): Promise<void>;
+};
 
 export function createConnectClient(opts: {
   kv: KeyValue;
@@ -180,24 +185,46 @@ export function createConnectClient(opts: {
     }
   }
 
-  async function get<T>(path: string, query?: Record<string, string>): Promise<T> {
-    const url = API + path + (query ? `?${new URLSearchParams(query)}` : "");
+  async function request<T>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
     const send = (token: string) =>
-      call(url, { headers: { ...APP_HEADERS, Authorization: `Bearer ${token}`, Accept: "application/json" } });
+      call(API + path, {
+        method,
+        headers: {
+          ...APP_HEADERS,
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
     let token = await accessToken();
-    let r = await send(token);
-    if (r.status === 401) {
-      token = await accessToken(token);
+    let r: Response;
+    try {
       r = await send(token);
+      // A 401 means Garmin refused the request, so repeating a write is safe.
+      if (r.status === 401) {
+        token = await accessToken(token);
+        r = await send(token);
+      }
+    } catch (e) {
+      if (method === "GET" || !(e instanceof GarminError)) throw e;
+      throw new GarminError("UPSTREAM", `${e.message}. The change may or may not have been applied: check before retrying.`, e.status);
     }
     if (r.status === 429) throw new GarminError("RATE_LIMITED", "Garmin rate limit reached", 429);
     if (!r.ok) throw new GarminError("UPSTREAM", `Garmin Connect request failed (HTTP ${r.status})`, r.status);
+    const text = await r.text().catch(() => "");
+    if (!text.trim()) return null as T;
     try {
-      return (await r.json()) as T;
+      return JSON.parse(text) as T;
     } catch {
       throw new GarminError("UPSTREAM", "Garmin Connect returned a non-JSON response", r.status);
     }
   }
 
-  return { get };
+  return {
+    get: <T>(path: string, query?: Record<string, string>) =>
+      request<T>("GET", path + (query ? `?${new URLSearchParams(query)}` : "")),
+    post: <T>(path: string, body: unknown) => request<T>("POST", path, body),
+    del: async (path: string) => void (await request("DELETE", path)),
+  };
 }
