@@ -148,7 +148,7 @@ const handler = createMcpHandler(
         {
           description:
             "Create a strength workout in the user's Garmin Connect library. Get category and exercise keys from find_exercises first (omit exercise to use just the category). " +
-            "Each exercise needs sets and either reps or durationSec; weightKg and restSec are optional. Then use schedule_workout and send_to_watch. Each call creates a new copy.",
+            "Each exercise needs sets and either reps or durationSec; weightKg and restSec are optional. For a superset or circuit use {rounds, exercises: [...], restSec} where the inner exercises have no sets. Then use schedule_workout and send_to_watch. Each call creates a new copy.",
           inputSchema: z.object(strengthShape),
           annotations: writes,
         },

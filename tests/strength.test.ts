@@ -46,6 +46,33 @@ describe("buildStrengthWorkout", () => {
   });
 });
 
+describe("circuits", () => {
+  const w = buildStrengthWorkout({
+    name: "Circuit",
+    exercises: [
+      {
+        rounds: 3,
+        restSec: 60,
+        exercises: [
+          { category: "SQUAT", reps: 10 },
+          { category: "PLANK", durationSec: 30, restSec: 15 },
+        ],
+      },
+      { category: "DEADLIFT", sets: 1, reps: 5 },
+    ],
+  });
+  const [group, after] = w.workoutSegments[0].workoutSteps as any[];
+
+  it("repeats all movements for each round, with the rests in place", () => {
+    expect(group.numberOfIterations).toBe(3);
+    expect(group.workoutSteps.map((s: any) => s.category ?? s.stepType.stepTypeKey)).toEqual(["SQUAT", "PLANK", "rest", "rest"]);
+    expect([group.stepOrder, ...group.workoutSteps.map((s: any) => s.stepOrder), after.stepOrder]).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+  it("estimates the duration over all rounds", () => {
+    expect(w.estimatedDurationInSecs).toBe(3 * (30 + 30 + 15 + 60) + 15);
+  });
+});
+
 describe("runStrengthCreate", () => {
   it("does not call Garmin for an invalid exercise", async () => {
     const client = { get: vi.fn(), post: vi.fn(), del: vi.fn() } as unknown as ConnectClient;

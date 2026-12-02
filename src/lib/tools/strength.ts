@@ -8,20 +8,30 @@ const EXERCISES = catalog as unknown as Array<[string, string, string]>;
 const KNOWN = new Set(EXERCISES.map(([, category, key]) => `${category}/${key}`));
 const CATEGORIES = new Set(EXERCISES.map(([, category]) => category));
 
-const exercise = z.object({
+const rest = z.number().int().min(1).max(1800).optional();
+
+const movement = z.strictObject({
   category: z.string(),
   exercise: z.string().optional(),
-  sets: z.number().int().min(1).max(20),
   reps: z.number().int().min(1).max(500).optional(),
   durationSec: z.number().int().min(1).max(3600).optional(),
   weightKg: z.number().positive().max(500).optional(),
-  restSec: z.number().int().min(1).max(1800).optional(),
+  restSec: rest,
+});
+
+const exercise = movement.extend({ sets: z.number().int().min(1).max(20) });
+
+/** Superset or circuit: the movements in order, repeated for a number of rounds. */
+const circuit = z.strictObject({
+  rounds: z.number().int().min(2).max(20),
+  exercises: z.array(movement).min(2).max(10),
+  restSec: rest,
 });
 
 export const strengthShape = {
   name: z.string().trim().min(1).max(80),
   description: z.string().max(500).optional(),
-  exercises: z.array(exercise).min(1).max(30),
+  exercises: z.array(z.union([exercise, circuit])).min(1).max(30),
 };
 
 export type StrengthInput = z.infer<z.ZodObject<typeof strengthShape>>;
@@ -54,7 +64,18 @@ export function findExercises(args: { query: string; limit?: number }) {
 export function buildStrengthWorkout(input: StrengthInput) {
   let order = 0;
   let total = 0;
-  const workoutSteps = input.exercises.map((e) => {
+
+  const restStep = (seconds: number) => ({
+    type: "ExecutableStepDTO",
+    stepOrder: ++order,
+    stepType: REST,
+    endCondition: TIME,
+    endConditionValue: seconds,
+    targetType: NO_TARGET,
+  });
+
+  /** The exercise step, followed by its rest step when it has one. */
+  const movementSteps = (e: z.infer<typeof movement>, times: number): object[] => {
     const key = e.exercise ?? "";
     // An empty key means "any exercise of this category".
     if (key ? !KNOWN.has(`${e.category}/${key}`) : !CATEGORIES.has(e.category)) {
@@ -63,52 +84,52 @@ export function buildStrengthWorkout(input: StrengthInput) {
     if ((e.reps === undefined) === (e.durationSec === undefined)) {
       throw new ToolInputError("Each exercise needs exactly one of reps or durationSec");
     }
-    total += e.sets * ((e.durationSec ?? e.reps! * SECONDS_PER_REP) + (e.restSec ?? 0));
+    total += times * ((e.durationSec ?? e.reps! * SECONDS_PER_REP) + (e.restSec ?? 0));
+    const work = {
+      type: "ExecutableStepDTO",
+      stepOrder: ++order,
+      stepType: INTERVAL,
+      endCondition: e.reps === undefined ? TIME : REPS,
+      endConditionValue: e.reps ?? e.durationSec,
+      targetType: NO_TARGET,
+      category: e.category,
+      exerciseName: key,
+      ...(e.weightKg === undefined ? {} : { weightValue: e.weightKg * 1000, weightUnit: KILOGRAM }),
+    };
+    return e.restSec === undefined ? [work] : [work, restStep(e.restSec)];
+  };
 
-    const groupOrder = e.sets > 1 ? ++order : undefined;
-    const steps: object[] = [
-      {
-        type: "ExecutableStepDTO",
-        stepOrder: ++order,
-        stepType: INTERVAL,
-        endCondition: e.reps === undefined ? TIME : REPS,
-        endConditionValue: e.reps ?? e.durationSec,
-        targetType: NO_TARGET,
-        category: e.category,
-        exerciseName: key,
-        ...(e.weightKg === undefined ? {} : { weightValue: e.weightKg * 1000, weightUnit: KILOGRAM }),
-      },
-    ];
-    if (e.restSec !== undefined) {
-      steps.push({
-        type: "ExecutableStepDTO",
-        stepOrder: ++order,
-        stepType: REST,
-        endCondition: TIME,
-        endConditionValue: e.restSec,
-        targetType: NO_TARGET,
-      });
-    }
-    if (groupOrder === undefined) return steps;
-    return [
-      {
-        type: "RepeatGroupDTO",
-        stepOrder: groupOrder,
-        stepType: REPEAT,
-        numberOfIterations: e.sets,
-        endCondition: ITERATIONS,
-        endConditionValue: e.sets,
-        smartRepeat: false,
-        workoutSteps: steps,
-      },
-    ];
+  const repeated = (times: number, children: () => object[]) => ({
+    type: "RepeatGroupDTO",
+    stepOrder: ++order, // numbered before its children
+    stepType: REPEAT,
+    numberOfIterations: times,
+    endCondition: ITERATIONS,
+    endConditionValue: times,
+    smartRepeat: false,
+    workoutSteps: children(),
   });
+
+  const workoutSteps = input.exercises.flatMap((item): object[] => {
+    if ("rounds" in item) {
+      return [
+        repeated(item.rounds, () => {
+          const steps = item.exercises.flatMap((m) => movementSteps(m, item.rounds));
+          if (item.restSec === undefined) return steps;
+          total += item.rounds * item.restSec;
+          return [...steps, restStep(item.restSec)];
+        }),
+      ];
+    }
+    return item.sets > 1 ? [repeated(item.sets, () => movementSteps(item, item.sets))] : movementSteps(item, 1);
+  });
+
   return {
     workoutName: input.name,
     ...(input.description ? { description: input.description } : {}),
     sportType: SPORT,
     estimatedDurationInSecs: total,
-    workoutSegments: [{ segmentOrder: 1, sportType: SPORT, workoutSteps: workoutSteps.flat() }],
+    workoutSegments: [{ segmentOrder: 1, sportType: SPORT, workoutSteps }],
   };
 }
 
