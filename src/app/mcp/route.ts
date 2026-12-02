@@ -9,6 +9,7 @@ import { runActivitiesList, runActivitiesSummary } from "@/lib/tools/activities"
 import { asToolResult, todayUtc, type ToolCtx } from "@/lib/tools/common";
 import { runActivityDetail, runDailySummary, runProfile } from "@/lib/tools/details";
 import { runHealthSeries } from "@/lib/tools/healthSeries";
+import { findExercises, runStrengthCreate, strengthShape } from "@/lib/tools/strength";
 import {
   runWorkoutCreate,
   runWorkoutDelete,
@@ -129,6 +130,29 @@ const handler = createMcpHandler(
           annotations: writes,
         },
         async (args) => asToolResult(() => runWorkoutCreate(workouts, args)),
+      );
+
+      server.registerTool(
+        "find_exercises",
+        {
+          description:
+            "Search Garmin's strength exercise catalog (English names) to get the category and exercise keys for create_strength_workout.",
+          inputSchema: z.object({ query: z.string().min(1).max(80), limit: z.number().int().min(1).max(50).optional() }),
+          annotations: { readOnlyHint: true },
+        },
+        async (args) => asToolResult(async () => findExercises(args)),
+      );
+
+      server.registerTool(
+        "create_strength_workout",
+        {
+          description:
+            "Create a strength workout in the user's Garmin Connect library. Get category and exercise keys from find_exercises first (omit exercise to use just the category). " +
+            "Each exercise needs sets and either reps or durationSec; weightKg and restSec are optional. Then use schedule_workout and send_to_watch. Each call creates a new copy.",
+          inputSchema: z.object(strengthShape),
+          annotations: writes,
+        },
+        async (args) => asToolResult(() => runStrengthCreate(workouts, args)),
       );
 
       server.registerTool(
