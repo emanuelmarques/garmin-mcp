@@ -60,6 +60,17 @@ The MCP endpoint is `https://<your-project>.vercel.app/mcp`. The first time you 
 
 `get_health_series`, `get_activities_summary`, `list_activities`, `get_activity`, `get_daily_summary`, `get_profile` (all read-only).
 
+## Workouts (experimental, unofficial API)
+
+The Personal API is read-only. Workouts go through the API used by the Garmin mobile app, as implemented by [python-garminconnect](https://github.com/cyberjunky/python-garminconnect). Garmin does not support this, it can stop working at any time, and the stored token gives **full access to your account**. So far the server only lists workouts (`list_workouts`), and token refresh from Vercel is not yet verified.
+
+1. Log in once on your computer (this script also creates, schedules and sends a test workout): `pip install "garminconnect[workout]"`, then `python scripts/garmin_workout.py YYYY-MM-DD`.
+2. Add a Redis store with a REST API (Upstash, from the Vercel Marketplace) to the project, and a `GARMIN_TOKEN_KEY` variable (32+ random characters).
+3. Put `KV_REST_API_URL`, `KV_REST_API_TOKEN` and `GARMIN_TOKEN_KEY` in `.env.preview.local` and run `npx tsx --env-file=.env.preview.local scripts/seed-tokens.ts`.
+4. Deploy and call `list_workouts`.
+
+Without those three variables the tool is not registered. Refreshing on the server may invalidate the token saved on your computer; log in again there if needed.
+
 ## Security notes and limits
 
 - The Garmin key, `ACCESS_KEY` and `SIGNING_SECRET` exist only as environment variables.

@@ -3,11 +3,13 @@ import { z } from "zod";
 import { verifyJwt } from "@/lib/auth/tokens";
 import { loadConfig } from "@/lib/config";
 import { createGarminClient, type GarminClient } from "@/lib/garmin/client";
+import { createConnectClient, loadConnectConfig, redisRest } from "@/lib/garmin/connect";
 import { METRIC_NAMES, type MetricName } from "@/lib/garmin/metrics";
 import { runActivitiesList, runActivitiesSummary } from "@/lib/tools/activities";
 import { asToolResult, todayUtc, type ToolCtx } from "@/lib/tools/common";
 import { runActivityDetail, runDailySummary, runProfile } from "@/lib/tools/details";
 import { runHealthSeries } from "@/lib/tools/healthSeries";
+import { runWorkoutsList } from "@/lib/tools/workouts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -91,6 +93,21 @@ const handler = createMcpHandler(
       },
       async () => asToolResult(() => runProfile(getClient())),
     );
+
+    // Registered only when the unofficial Garmin Connect access is configured.
+    const connect = loadConnectConfig();
+    if (connect) {
+      const workouts = createConnectClient({ kv: redisRest(connect.redisUrl, connect.redisToken), tokenKey: connect.tokenKey });
+      server.registerTool(
+        "list_workouts",
+        {
+          description: "Workouts saved in the Garmin Connect library. Default 10, max 50.",
+          inputSchema: z.object({ limit: z.number().int().min(1).max(50).optional() }),
+          annotations: readOnly,
+        },
+        async (args) => asToolResult(() => runWorkoutsList(workouts, args)),
+      );
+    }
   },
   { serverInfo: { name: "garmin-mcp", version: "0.1.0" } },
 );
