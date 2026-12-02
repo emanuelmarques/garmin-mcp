@@ -64,12 +64,46 @@ The MCP endpoint is `https://<your-project>.vercel.app/mcp`. The first time you 
 
 The Personal API is read-only. Workouts go through the API used by the Garmin mobile app, as implemented by [python-garminconnect](https://github.com/cyberjunky/python-garminconnect). Garmin does not support this, it can stop working at any time, and the stored token gives **full access to your account**. Tools: `list_workouts`, `create_workout` (run and ride), `find_exercises` and `create_strength_workout` (with supersets and circuits; not yet tried against a real account), `schedule_workout`, `send_to_watch`, `delete_workout`. The other five have been tried against a real account from Vercel. With these variables set, anyone who can log in to the server (including sessions authorized earlier) can create and delete workouts.
 
-1. Log in once on your computer (this script also creates, schedules and sends a test workout): `pip install "garminconnect[workout]"`, then `python scripts/garmin_workout.py YYYY-MM-DD`.
-2. Add a Redis store with a REST API (Upstash, from the Vercel Marketplace) to the project, and a `GARMIN_TOKEN_KEY` variable (32+ random characters). Environments that share the store share the Garmin token, so give them the same `GARMIN_TOKEN_KEY`.
-3. Put `KV_REST_API_URL`, `KV_REST_API_TOKEN` and `GARMIN_TOKEN_KEY` in `.env.preview.local` and run `npx tsx --env-file=.env.preview.local scripts/seed-tokens.ts`.
-4. Deploy and call `list_workouts`.
+### Setup
 
-Without those three variables the tools are not registered. Refreshing on the server may invalidate the token saved on your computer; log in again there if needed.
+Do the basic [deploy](#3-deploy-to-vercel) first. You also need Python 3.12 or newer on your computer, and `npm install` run in this repository.
+
+1. **Log in to Garmin once, on your computer.** The script asks for your email, password and MFA code, and saves the tokens in `~/.garminconnect/` (treat that folder like a password). It also creates a test workout called "Teste 5x3min", schedules it on the date you give and sends it to your last used watch:
+
+   ```bash
+   pip install "garminconnect[workout]"
+   python scripts/garmin_workout.py YYYY-MM-DD
+   ```
+
+2. **Add a Redis store.** In the Vercel dashboard, add Upstash Redis from the Marketplace and connect it to the project. This should create `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+
+3. **Add the encryption key.** Generate a random value (command in [Environment variables](#2-environment-variables)) and keep a copy for the next step:
+
+   ```bash
+   vercel env add GARMIN_TOKEN_KEY production
+   ```
+
+   Environments that share the store share the Garmin token, so give them the same `GARMIN_TOKEN_KEY`.
+
+4. **Copy the tokens to Redis.** Create `.env.preview.local` (ignored by git) with `KV_REST_API_URL`, `KV_REST_API_TOKEN` (copy both from the store's dashboard) and `GARMIN_TOKEN_KEY` (exactly the value from step 3), then run:
+
+   ```bash
+   npx tsx --env-file=.env.preview.local scripts/seed-tokens.ts
+   ```
+
+   It prints `Tokens stored (encrypted).` Delete the file afterwards if you do not need it.
+
+5. **Redeploy** with `vercel --prod` (new variables only apply to new deployments), reconnect your client so it picks up the new tools, and ask it to list your workouts (`list_workouts`). The test workout from step 1 should be there; you can then delete it.
+
+Without those three variables the workout tools are not registered.
+
+### If it stops working
+
+- `Stored Garmin tokens cannot be decrypted`: the `GARMIN_TOKEN_KEY` on Vercel differs from the one used in step 4.
+- `No Garmin Connect tokens stored`: run step 4, against the same store the deployment uses.
+- `Garmin Connect token refresh failed`: delete `~/.garminconnect/garmin_tokens.json` and repeat steps 1 and 4 (this creates another test workout).
+
+Refreshing on the server may invalidate the token saved on your computer.
 
 ## Security notes and limits
 
